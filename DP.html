@@ -1,0 +1,158 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DP Wedding Cards</title>
+<link href="https://fonts.googleapis.com/css2?family=Tiro+Devanagari+Hindi:ital@0;1&family=Kalam:wght@400;700&family=Rozha+One&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<style>
+*{box-sizing:border-box;margin:0}body{font-family:system-ui,sans-serif;color:#fff;min-height:100vh;padding:16px 16px 90px;background:radial-gradient(circle at 15% 10%,#666,transparent 40%),radial-gradient(circle at 85% 60%,#444,transparent 40%),#000}
+.g{background:rgba(255,255,255,.08);backdrop-filter:blur(14px);border:1px solid #ffffff30;border-radius:20px;box-shadow:8px 8px 20px #000a,-5px -5px 16px #ffffff14}
+header{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;gap:8px}h1{font-size:30px;letter-spacing:2px}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:16px;margin-top:20px}
+.c{padding:10px;text-align:center}.c canvas{width:100%;border-radius:10px}
+button,.btn{background:#fff;color:#000;border:0;border-radius:12px;padding:10px 16px;font-weight:700;cursor:pointer;text-decoration:none;margin-top:8px}
+#wa{position:fixed;bottom:14px;left:16px;right:16px;text-align:center;padding:14px;box-shadow:0 6px 20px #000}
+dialog{margin:auto;width:min(94vw,440px);max-height:92vh;padding:16px;color:#fff;background:#111d}
+dialog canvas{width:100%}input{width:100%;margin-top:8px;padding:10px;border-radius:10px;border:1px solid #fff4;background:#0006;color:#fff}
+</style></head><body>
+<header class="g"><h1>DP</h1><div id="gbtn"></div><span id="who"></span></header>
+<main id="grid"></main>
+<a id="wa" class="btn" href="https://wa.me/916377381834?text=I%20want%20a%20personal%20wedding%20card">Build your own personal wedding card (WhatsApp 6377381834)</a>
+<dialog id="d" class="g"><button onclick="d.close()">Close</button><canvas id="pv" width="1000" height="1400"></canvas><div id="panel"></div></dialog>
+<script>
+// ===== अपनी सेटिंग यहाँ भरें =====
+const FIREBASE_CONFIG={
+ apiKey: "AIzaSyB2QqjU-GID6-6Lw1rqVnNXKmMGfMwhCwQ",
+  authDomain: "dp-tweet-platform.firebaseapp.com",
+  projectId: "dp-tweet-platform",
+  storageBucket: "dp-tweet-platform.firebasestorage.app",
+  messagingSenderId: "512075248239",
+  appId: "1:512075248239:web:ca8e5118a9a8aa3223139a",
+  measurementId: "G-EG4DDYRDZH"
+}; // Firebase Console वाला config object: {apiKey:"..",authDomain:"..",projectId:"..",appId:".."}
+// =================================
+const PAY_URL="https://proud-violet-cfa1.dipanshuyogi2015.workers.dev"; // Cloudflare Worker का पता, जैसे https://dp-pay.name.workers.dev
+const PAY_ON=!!PAY_URL;
+const $=id=>document.getElementById(id);
+const get=(k,f)=>{try{return JSON.parse(localStorage[k])}catch{return f}};
+const set=(k,v)=>localStorage[k]=JSON.stringify(v);
+let user=get('dpUser',null),cur;
+navigator.storage?.persist?.();
+// name, background, ink, accent, border style
+const T=[["Sindoor","#8e0e14","#fff3d6","#e8b64c"],["Haldi","#f7c52b","#5a1500","#b3261e"],["Mehendi","#24401f","#f4eccd","#d4af37"],["Gulab","#f8d9de","#6b0f2b","#c2476b"],["Kesar","#e86a10","#fffaf0","#ffe08a"],["Mor","#06454f","#eafff9","#d9b45a"],["Chandan","#f1dfc0","#4a2a12","#9c6b30"],["Jamun","#3b1147","#f8eaff","#e0b354"],["Kamal","#fff0f3","#8a1038","#d4587a"],["Neelam","#0c1f5c","#eef2ff","#cfa94e"],["Rani","#a8005b","#fff","#ffd36b"],["Panna","#04503a","#f0fff7","#e6c36a"],["Moti","#fbf8f0","#3a2b10","#b8902f"],["Kumkum","#b81d13","#fff","#ffcf4a"],["Sandhya","#3c1a2e","#ffe9df","#f09a62"],["Tulsi","#e8f0d8","#244016","#8a7a1c"],["Swarna","#6e5310","#fff8dc","#ffe27a"],["Shyam","#101828","#f5f1e6","#c9a227"],["Lal Mahal","#5e0b1e","#ffeccc","#d99a3d"],["Vivah","#fff7e6","#9b111e","#c8961e"]]
+.map((a,i)=>({id:i,n:a[0],bg:a[1],ink:a[2],ac:a[3],b:i%5,price:i?25+i*25:10}));
+T.push({id:20,n:"Royal Rajwada",bg:"#3d0007",ink:"#ffe7b0",ac:"#e5b84b",b:5,price:5000,royal:1});
+const F=[["groom","वर का नाम","आरव"],["bride","वधू का नाम","अनन्या"],["gp","वर के माता-पिता","श्रीमती सुनीता एवं श्री राजेश शर्मा"],["bp","वधू के माता-पिता","श्रीमती कविता एवं श्री महेश वर्मा"],["date","विवाह तिथि","रविवार, 14 फ़रवरी 2027"],["time","शुभ मुहूर्त","सायं 7:15 बजे"],["venue","विवाह स्थल","राज महल गार्डन, जयपुर"]];
+const def=Object.fromEntries(F.map(f=>[f[0],f[2]]));
+let photo=null;
+
+function ganesh(x,t,cx,cy,s){
+ if(photo){x.drawImage(photo,cx-s,cy-s,2*s,2*s);return}
+ x.save();x.translate(cx,cy);x.scale(s/100,s/100);x.strokeStyle=x.fillStyle=t.ac;x.lineWidth=5;x.lineCap='round';
+ const p=d=>x.stroke(new Path2D(d));
+ p("M-38,-35 C-100,-62 -108,35 -42,30 M38,-35 C100,-62 108,35 42,30"); // कान
+ p("M-38,-35 C-28,-62 28,-62 38,-35 C48,0 30,22 16,30 M-38,-35 C-48,0 -30,22 -16,30"); // मस्तक
+ p("M-16,20 C-18,55 -2,90 28,82 C48,72 34,52 20,62 M16,22 C14,45 16,56 24,60"); // सूंड
+ p("M-18,35 Q-38,52 -45,35 M18,35 Q30,45 40,37"); // दंत
+ p("M-34,-50 L-30,-75 L-13,-64 L0,-98 L13,-64 L30,-75 L34,-50 Z"); // मुकुट
+ p("M-27,-8 Q-18,-15 -9,-8 M9,-8 Q18,-15 27,-8 M-8,-38 Q0,-16 8,-38"); // नेत्र, तिलक
+ if(t.royal){x.setLineDash([2,12]);x.beginPath();x.arc(0,-5,112,0,7);x.stroke()}
+ x.restore()}
+
+function frame(x,t){
+ x.fillStyle=t.bg;x.fillRect(0,0,1000,1400);
+ if(t.royal){const g=x.createRadialGradient(500,500,80,500,700,900);g.addColorStop(0,'#7a0512');g.addColorStop(1,'#2a0004');x.fillStyle=g;x.fillRect(0,0,1000,1400)}
+ x.strokeStyle=x.fillStyle=t.ac;
+ const rect=(m,w)=>{x.lineWidth=w;x.strokeRect(m,m,1000-2*m,1400-2*m)};
+ const dot=(a,b,r)=>{x.beginPath();x.arc(a,b,r,0,7);x.fill()};
+ rect(30,t.royal?14:6);rect(54,2);
+ if(t.b==1||t.royal)for(let i=75;i<940;i+=35){dot(i,75,6);dot(i,1325,6)}
+ if(t.b==2){x.lineWidth=5;x.beginPath();x.moveTo(75,1320);x.lineTo(75,360);x.bezierCurveTo(75,150,350,190,500,70);x.bezierCurveTo(650,190,925,150,925,360);x.lineTo(925,1320);x.stroke()}
+ if(t.b==3||t.royal)for(const[a,b]of[[54,54],[946,54],[54,1346],[946,1346]]){x.save();x.beginPath();x.rect(30,30,940,1340);x.clip();x.lineWidth=3;for(let r=40;r<=130;r+=30){x.beginPath();x.arc(a,b,r,0,7);x.stroke()}x.restore()}
+ if(t.b==4)for(let i=90;i<=910;i+=82){x.beginPath();x.moveTo(i-35,58);x.quadraticCurveTo(i,160,i+35,58);x.fill();dot(i,135,9)}
+ if(t.b==0){rect(70,8);for(let i=110;i<1300;i+=60){dot(92,i,8);dot(908,i,8)}}
+}
+
+// हर पंक्ति बॉर्डर के अंदर रहे, इसलिए लंबा नाम अपने-आप छोटा होता है
+function line(x,t,s,y,size,col){
+ const fam=t.royal?"Kalam":t.id%2?"Rozha One":"Tiro Devanagari Hindi";
+ do x.font=`${size}px "${fam}"`;while(x.measureText(s).width>700&&--size>10);
+ x.fillStyle=col||t.ink;x.textAlign='center';x.fillText(s,500,y,700)}
+
+function draw(cv,t,v,locked){
+ const x=cv.getContext('2d');x.setTransform(cv.width/1000,0,0,cv.height/1400,0,0);
+ frame(x,t);ganesh(x,t,500,270,t.royal?110:100);
+ const L=(s,y,z,c)=>line(x,t,s,y,z,c);
+ L("॥ श्री गणेशाय नमः ॥",440,40,t.ac);
+ L("वक्रतुण्ड महाकाय सूर्यकोटि समप्रभ",495,27);
+ L("शुभ विवाह",580,70,t.ac);
+ L("आपको सपरिवार सादर आमंत्रित करते हैं",640,31);
+ L("चि. "+v.groom,735,76,t.ac);L("सुपुत्र "+v.gp,785,28);
+ L("संग",850,40);
+ L("सौ.कां. "+v.bride,940,76,t.ac);L("सुपुत्री "+v.bp,990,28);
+ L(v.date,1085,40);L("शुभ मुहूर्त: "+v.time,1140,32);L("स्थान: "+v.venue,1195,32);
+ L("आपकी उपस्थिति ही हमारा सौभाग्य है",1270,28,t.ac);
+ if(locked){x.save();x.globalAlpha=.3;x.translate(500,700);x.rotate(-.6);x.fillStyle='#888';x.font='bold 100px sans-serif';x.fillText('DP PREVIEW',0,0);x.restore()}
+}
+const owned=()=>get('own',[]);
+
+function grid(){$('grid').innerHTML='';T.forEach(t=>{const e=document.createElement('div');e.className='c g';e.innerHTML=`<canvas width="300" height="420"></canvas><p>${t.n}</p><button>${owned().includes(t.id)?'Customize':'₹'+t.price}</button>`;e.querySelector('button').onclick=()=>open_(t);$('grid').append(e);draw(e.querySelector('canvas'),t,def)})}
+
+function open_(t){cur=t;const ok=owned().includes(t.id),p=$('panel');d.showModal();
+ if(!ok){draw(pv,t,def,1);p.innerHTML=PAY_ON?`<button onclick="pay()">Pay ₹${t.price}</button><p id="st"></p>`:'<p>Payments are not available yet.</p>';return}
+ const v=get('v_'+t.id,{...def});
+ p.innerHTML=F.map(f=>`<input data-k="${f[0]}" aria-label="${f[1]}" placeholder="${f[1]}" maxlength="70">`).join('')+'<p>Own Ganesh ji photo (optional)</p><input type="file" id="ph" accept="image/*"><button onclick="pdf()">Download PDF</button> <button onclick="invite()">Download rose invite</button>';
+ p.querySelectorAll('[data-k]').forEach(i=>{i.value=v[i.dataset.k];i.oninput=()=>{v[i.dataset.k]=i.value;set('v_'+t.id,v);draw(pv,t,v)}});
+ photo=null;$('ph').onchange=e=>{const im=new Image();im.onload=()=>{photo=im;draw(pv,t,v)};im.src=URL.createObjectURL(e.target.files[0])};
+ draw(pv,t,v)}
+d.onclose=()=>{photo=null;grid()};
+
+let busy=false;
+// खरीद इसी फ़ोन में सेव होती है; Google login करने पर Firebase में भी backup
+async function sync(){
+ if(busy)return;busy=true;
+ try{const pend=get('pending',{}),have=new Set(owned());
+  for(const[id,t]of Object.entries(pend)){
+   try{const s=await(await fetch(PAY_URL+'?api=status&id='+encodeURIComponent(id),{cache:'no-store'})).json();
+    const amt=s.amount??s.data?.amount;
+    if($('st')&&id===curOrder)$('st').textContent=`Status: ${s.status} (order ${id})`;
+    if(s.status==='success'&&(amt==null||Math.abs(amt-T[t].price)<1)){have.add(t);delete pend[id]}
+    else if(s.status==='expired')delete pend[id]}catch(e){console.error(e)}}
+  set('pending',pend);set('own',[...have]);
+  const u=FIREBASE_CONFIG&&firebase.auth().currentUser;
+  if(u)try{const r=firebase.firestore().collection('users').doc(u.uid);
+   ((await r.get()).data()?.owned||[]).forEach(t=>have.add(t));
+   await r.set({owned:[...have]},{merge:true});set('own',[...have])}catch(e){console.error(e)}
+  grid();if(d.open&&cur&&have.has(cur.id)&&$('st')){d.close();open_(cur)}
+ }finally{busy=false}}
+let curOrder='';const made={};
+async function pay(){
+ const t=cur.id;let m=made[t];
+ if(m&&m.busy)return;
+ try{
+  if(!m||Date.now()-m.at>270000){made[t]={busy:true};
+   const o=(await(await fetch(PAY_URL+'?api=create',{method:'POST',body:new URLSearchParams({t})})).json()).data;
+   set('pending',{...get('pending',{}),[o.order_id]:t});
+   m=made[t]={o,at:Date.now()}}
+ }catch{delete made[t];$('st').textContent='Could not start the payment. Try again.';return}
+ if(cur.id!==t||!d.open)return;
+ const o=m.o;curOrder=o.order_id;
+ const inApp=/; wv\)/.test(navigator.userAgent);
+ $('panel').innerHTML=`<p>Pay <b>₹${o.payable_amount}</b> within 5 minutes</p>${inApp?'<p>Please open this site in Chrome to pay with your UPI app.</p>':`<a class="btn" href="${o.upi_intent}">Open UPI app</a>`}<p id="st">Waiting for payment…</p>`;
+ if(!inApp)location.href=o.upi_intent;
+ for(let i=0;i<100&&curOrder===o.order_id&&d.open&&!owned().includes(t);i++){await new Promise(r=>setTimeout(r,3000));await sync()}}
+function pdf(){const j=new jspdf.jsPDF({unit:'mm',format:[100,140]});j.addImage(pv.toDataURL('image/jpeg',.95),'JPEG',0,0,100,140);j.save(`DP-${cur.n}.pdf`)}
+function invite(){const h=`<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><body style="margin:0;background:#000;overflow:hidden"><img style="width:100%;height:100vh;object-fit:contain" src="${pv.toDataURL('image/jpeg',.9)}"><script>for(let i=0;i<60;i++){const p=document.createElement('div');p.textContent='🌹';p.style.cssText='position:fixed;top:-40px;font-size:28px;left:'+Math.random()*100+'vw';document.body.append(p);p.animate([{transform:'none'},{transform:'translateY(110vh) rotate(360deg)'}],{duration:3000+Math.random()*3000,delay:Math.random()*3000})}<\/script>`;
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([h],{type:'text/html'}));a.download='DP-Invitation.html';a.click()}
+
+function initG(){
+ const b=$('gbtn');
+ if(!FIREBASE_CONFIG){$('who').textContent='Google sign-in not set up';return}
+ firebase.initializeApp(FIREBASE_CONFIG);const a=firebase.auth();
+ b.innerHTML='<button>Sign in with Google</button>';
+ b.onclick=()=>a.currentUser?a.signOut():a.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(()=>alert('Sign-in failed. Try again.'));
+ a.onAuthStateChanged(u=>{user=u?{email:u.email}:null;set('dpUser',user);$('who').textContent=u?u.email:'';b.firstChild.textContent=u?'Sign out':'Sign in with Google';grid();sync()})}
+initG();sync();document.addEventListener('visibilitychange',()=>document.hidden||sync());
+grid();document.fonts.load('40px Kalam','क').then(()=>document.fonts.load('40px "Rozha One"','क')).then(()=>document.fonts.load('40px "Tiro Devanagari Hindi"','क')).then(grid);
+</script></body></html>
